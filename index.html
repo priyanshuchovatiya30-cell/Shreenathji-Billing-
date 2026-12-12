@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2f7d55"><title>Shreenathji Cloud Billing</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--g:#2f7d55;--p:#eaf5ed;--ink:#183328;--muted:#66756c;--line:#dce8df}
+*{box-sizing:border-box}body{margin:0;background:#f5f8f5;color:var(--ink);font:15px Arial,sans-serif}
+header{background:var(--g);color:#fff;padding:17px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:19px;margin:3px 0 14px}
+main{max-width:1100px;margin:20px auto;padding:0 14px}
+nav{display:flex;gap:7px;overflow:auto;padding:11px;background:white;border-bottom:1px solid var(--line)}
+button{border:0;border-radius:8px;padding:10px 14px;background:var(--p);color:var(--g);font-weight:bold;cursor:pointer}
+nav button.active,.primary{background:var(--g);color:white}
+nav button{white-space:nowrap}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+label{display:block;font-size:13px;font-weight:bold;margin:9px 0 5px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #cbd9ce;border-radius:8px;font:inherit;background:white;color:var(--ink)}
+.metric{font-size:24px;font-weight:bold;margin-top:7px}.muted{color:var(--muted);font-size:13px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.wide{grid-column:1/-1}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:600px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:14px}th{background:#f0f6f1}
+.hidden{display:none!important}.danger{background:#ffefec;color:#9d3026}
+#msg{padding:10px;border-radius:8px;background:#fff4d8;color:#654b00;margin:10px 0}
+.pill{font-size:12px;background:#e6f4e9;color:#245b38;border-radius:20px;padding:5px 9px}
+@media(max-width:600px){main{margin:12px auto}header{padding:14px}.card{padding:13px}}
+@media print{header,nav,.no-print,button{display:none!important}body{background:#fff}main{margin:0;padding:0}.card{border:0}}
+</style></head>
+<body>
+<header><div><h1>Shreenathji Dredging &amp; Tubewell</h1><small>Simple online billing</small></div><div id="userbox" class="hidden"><span id="who"></span> <button onclick="logout()">Logout</button></div></header>
+<main>
+<div id="auth">
+ <div class="card"><h2>Connect your Supabase cloud</h2>
+ <p class="muted">Enter your Project URL and anon/public key from Supabase → Project Settings → API. Never use the service_role key.</p>
+ <label>Project URL</label><input id="projectUrl" placeholder="https://your-project.supabase.co">
+ <label>Anon / publishable key</label><textarea id="publicKey" rows="2" placeholder="Paste public key"></textarea>
+ <button class="primary" onclick="connect()">Connect and save settings</button>
+ <p class="muted" id="connectStatus"></p></div>
+ <div class="card hidden" id="authBox"><h2>Sign in or create account</h2>
+ <label>Email</label><input id="email" type="email" autocomplete="email">
+ <label>Password</label><input id="password" type="password" autocomplete="current-password">
+ <div class="actions"><button class="primary" onclick="signIn()">Sign in</button><button onclick="signUp()">Create account</button></div>
+ <p class="muted">Create the first account for the business. If email confirmation is enabled, confirm the email before signing in. Use the same account on your phone and computer.</p>
+ <p class="muted" id="authStatus"></p></div>
+</div>
+<div id="app" class="hidden">
+ <nav class="no-print">
+ <button class="active" data-tab="dashboard" onclick="tab('dashboard',this)">Dashboard</button>
+ <button data-tab="customers" onclick="tab('customers',this)">Customers</button>
+ <button data-tab="bills" onclick="tab('bills',this)">Bills</button>
+ <button data-tab="payments" onclick="tab('payments',this)">Payments</button>
+ <button data-tab="expenses" onclick="tab('expenses',this)">Expenses</button>
+ </nav>
+ <div id="msg" class="hidden"></div>
+ <section id="dashboard">
+  <h2>Dashboard</h2><div class="grid">
+   <div class="card"><div class="muted">Total billed</div><div class="metric" id="totalBilled">₹0</div></div>
+   <div class="card"><div class="muted">Received</div><div class="metric" id="totalPaid">₹0</div></div>
+   <div class="card"><div class="muted">Pending</div><div class="metric" id="totalPending">₹0</div></div>
+   <div class="card"><div class="muted">Expenses</div><div class="metric" id="totalExpenses">₹0</div></div>
+  </div>
+  <div class="card"><b>Cloud storage enabled</b><p class="muted">Bills and records are stored in your Supabase project and can be accessed from other devices after signing in with the same account.</p><button onclick="reloadAll()">Refresh</button></div>
+ </section>
+ <section id="customers" class="hidden">
+  <h2>Customers</h2><div class="card no-print"><form id="customerForm">
+   <div><label>Customer name *</label><input id="cName" required></div><div><label>Phone</label><input id="cPhone"></div>
+   <div><label>Type</label><select id="cType"><option>Private</option><option>Government</option></select></div>
+   <div><label>Address</label><input id="cAddress"></div><div class="wide"><button class="primary">Save customer</button></div>
+  </form></div>
+  <div class="card"><div class="tablewrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Type</th><th>Address</th></tr></thead><tbody id="customerRows"></tbody></table></div></div>
+ </section>
+ <section id="bills" class="hidden">
+  <h2>Bills</h2><div class="card no-print"><form id="billForm">
+   <div><label>Bill number *</label><input id="bNumber" required></div><div><label>Date</label><input id="bDate" type="date" required></div>
+   <div><label>Customer *</label><select id="bCustomer" required></select></div><div><label>Work type</label><select id="bType"><option>Dredging</option><option>Tubewell</option><option>Borewell</option><option>Other</option></select></div>
+   <div><label>Work / site details</label><input id="bDetails"></div><div><label>Amount before tax (₹)</label><input id="bAmount" type="number" min="0" step=".01" required></div>
+   <div><label>Tax amount (₹)</label><input id="bTax" type="number" min="0" step=".01" value="0"></div>
+   <div><label>Due date</label><input id="bDue" type="date"></div><div class="wide"><button class="primary">Save bill</button></div>
+  </form></div>
+  <div class="card"><div class="tablewrap"><table><thead><tr><th>Bill</th><th>Date</th><th>Customer</th><th>Work</th><th>Total</th><th>Paid</th><th>Balance</th><th class="no-print">Print</th></tr></thead><tbody id="billRows"></tbody></table></div></div>
+ </section>
+ <section id="payments" class="hidden">
+  <h2>Payments</h2><div class="card no-print"><form id="paymentForm">
+   <div><label>Bill *</label><select id="pBill" required></select></div><div><label>Date</label><input id="pDate" type="date" required></div>
+   <div><label>Amount (₹) *</label><input id="pAmount" type="number" min=".01" step=".01" required></div>
+   <div><label>Method</label><select id="pMethod"><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Cheque</option><option>Other</option></select></div>
+   <div><label>Reference / note</label><input id="pNote"></div><div class="wide"><button class="primary">Save payment</button></div>
+  </form></div>
+  <div class="card"><div class="tablewrap"><table><thead><tr><th>Date</th><th>Bill</th><th>Amount</th><th>Method</th><th>Note</th></tr></thead><tbody id="paymentRows"></tbody></table></div></div>
+ </section>
+ <section id="expenses" class="hidden">
+  <h2>Expenses</h2><div class="card no-print"><form id="expenseForm">
+   <div><label>Date</label><input id="eDate" type="date" required></div><div><label>Category</label><select id="eCategory"><option>Diesel</option><option>Labour</option><option>Machinery rent</option><option>Transport</option><option>Repairs</option><option>Food / stay</option><option>Other</option></select></div>
+   <div><label>Amount (₹) *</label><input id="eAmount" type="number" min=".01" step=".01" required></div><div><label>Paid to</label><input id="ePayee"></div>
+   <div class="wide"><label>Description</label><input id="eDescription"></div><div class="wide"><button class="primary">Save expense</button></div>
+  </form></div>
+  <div class="card"><div class="tablewrap"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid to</th><th>Amount</th></tr></thead><tbody id="expenseRows"></tbody></table></div></div>
+ </section>
+</div>
+</main>
+<script>
+let sb=null, customers=[], bills=[], payments=[], expenses=[];
+const $=id=>document.getElementById(id), fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Date().toISOString().slice(0,10);
+function message(s){$('msg').textContent=s;$('msg').classList.remove('hidden');setTimeout(()=>$('msg').classList.add('hidden'),5000)}
+function status(id,s){$(id).textContent=s}
+function connect(){
+ const url=$('projectUrl').value.trim(),key=$('publicKey').value.trim();
+ if(!url||!key){status('connectStatus','Please enter both values.');return}
+ localStorage.setItem('shree_url',url);localStorage.setItem('shree_key',key);
+ try{sb=window.supabase.createClient(url,key);$('authBox').classList.remove('hidden');status('connectStatus','Connection settings saved on this device.');}
+ catch(e){status('connectStatus','Could not connect: '+e.message)}
+}
+function restore(){let u=localStorage.getItem('shree_url'),k=localStorage.getItem('shree_key');if(u&&k){$('projectUrl').value=u;$('publicKey').value=k;connect()}}
+async function signUp(){
+ if(!sb)return;let {data,error}=await sb.auth.signUp({email:$('email').value.trim(),password:$('password').value});
+ status('authStatus',error?error.message:'Account request sent. If email confirmation is enabled, check your inbox, then sign in.');
+}
+async function signIn(){
+ if(!sb)return;let {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+ if(error){status('authStatus',error.message);return}await enter(data.user)
+}
+async function logout(){await sb.auth.signOut();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('userbox').classList.add('hidden')}
+async function enter(user){$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('userbox').classList.remove('hidden');$('who').textContent=user.email;setDates();await reloadAll()}
+function setDates(){['bDate','pDate','eDate'].forEach(id=>$(id).value=today());$('bNumber').value='ST-'+today().replaceAll('-','')+'-01'}
+function tab(name,btn){document.querySelectorAll('#app section').forEach(s=>s.classList.add('hidden'));$(name).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active')}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab,b)));
+async function load(table,order='created_at'){let {data,error}=await sb.from(table).select('*').order(order,{ascending:false});if(error)throw error;return data||[]}
+async function reloadAll(){
+ try{[customers,bills,payments,expenses]=await Promise.all([load('simple_customers'),load('simple_bills','bill_date'),load('simple_payments','payment_date'),load('simple_expenses','expense_date')]);render()}
+ catch(e){message('Could not load records: '+e.message+' — check that the setup SQL was run in Supabase.')}
+}
+function paidFor(id){return payments.filter(p=>p.bill_id===id).reduce((s,p)=>s+Number(p.amount),0)}
+function render(){
+ $('customerRows').innerHTML=customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.customer_type||'')}</td><td>${esc(c.address||'')}</td></tr>`).join('')||'<tr><td colspan="4">No customers yet</td></tr>';
+ $('bCustomer').innerHTML='<option value="">Choose customer</option>'+customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+ $('billRows').innerHTML=bills.map(b=>{let paid=paidFor(b.id),total=Number(b.amount)+Number(b.tax_amount);return `<tr><td>${esc(b.bill_number)}</td><td>${esc(b.bill_date)}</td><td>${esc(customers.find(c=>c.id===b.customer_id)?.name||'')}</td><td>${esc(b.work_type)}</td><td>${fmt(total)}</td><td>${fmt(paid)}</td><td>${fmt(total-paid)}</td><td class="no-print"><button onclick="printBill('${b.id}')">Print</button></td></tr>`}).join('')||'<tr><td colspan="8">No bills yet</td></tr>';
+ $('pBill').innerHTML='<option value="">Choose bill</option>'+bills.map(b=>`<option value="${b.id}">${esc(b.bill_number)} — ${esc(customers.find(c=>c.id===b.customer_id)?.name||'')} (${fmt(Number(b.amount)+Number(b.tax_amount)-paidFor(b.id))} due)</option>`).join('');
+ $('paymentRows').innerHTML=payments.map(p=>`<tr><td>${esc(p.payment_date)}</td><td>${esc(bills.find(b=>b.id===p.bill_id)?.bill_number||'')}</td><td>${fmt(p.amount)}</td><td>${esc(p.method||'')}</td><td>${esc(p.note||'')}</td></tr>`).join('')||'<tr><td colspan="5">No payments yet</td></tr>';
+ $('expenseRows').innerHTML=expenses.map(e=>`<tr><td>${esc(e.expense_date)}</td><td>${esc(e.category)}</td><td>${esc(e.description||'')}</td><td>${esc(e.payee||'')}</td><td>${fmt(e.amount)}</td></tr>`).join('')||'<tr><td colspan="5">No expenses yet</td></tr>';
+ let billed=bills.reduce((s,b)=>s+Number(b.amount)+Number(b.tax_amount),0),paid=payments.reduce((s,p)=>s+Number(p.amount),0),exp=expenses.reduce((s,e)=>s+Number(e.amount),0);
+ $('totalBilled').textContent=fmt(billed);$('totalPaid').textContent=fmt(paid);$('totalPending').textContent=fmt(billed-paid);$('totalExpenses').textContent=fmt(exp);
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function insert(table,row){let {error}=await sb.from(table).insert(row);if(error)throw error;await reloadAll();message('Saved successfully.')}
+$('customerForm').addEventListener('submit',async e=>{e.preventDefault();try{await insert('simple_customers',{name:$('cName').value.trim(),phone:$('cPhone').value.trim(),customer_type:$('cType').value,address:$('cAddress').value.trim()});e.target.reset()}catch(x){message(x.message)}});
+$('billForm').addEventListener('submit',async e=>{e.preventDefault();try{await insert('simple_bills',{bill_number:$('bNumber').value.trim(),bill_date:$('bDate').value,customer_id:$('bCustomer').value,work_type:$('bType').value,details:$('bDetails').value.trim(),amount:Number($('bAmount').value),tax_amount:Number($('bTax').value||0),due_date:$('bDue').value||null});e.target.reset();setDates()}catch(x){message(x.message)}});
+$('paymentForm').addEventListener('submit',async e=>{e.preventDefault();try{await insert('simple_payments',{bill_id:$('pBill').value,payment_date:$('pDate').value,amount:Number($('pAmount').value),method:$('pMethod').value,note:$('pNote').value.trim()});e.target.reset();setDates()}catch(x){message(x.message)}});
+$('expenseForm').addEventListener('submit',async e=>{e.preventDefault();try{await insert('simple_expenses',{expense_date:$('eDate').value,category:$('eCategory').value,amount:Number($('eAmount').value),payee:$('ePayee').value.trim(),description:$('eDescription').value.trim()});e.target.reset();setDates()}catch(x){message(x.message)}});
+function printBill(id){
+ let b=bills.find(x=>x.id===id),c=customers.find(x=>x.id===b.customer_id),paid=paidFor(id),total=Number(b.amount)+Number(b.tax_amount);
+ let w=window.open('','_blank');if(!w){message('Allow pop-ups to print the bill.');return}
+ w.document.write(`<html><head><title>Invoice ${esc(b.bill_number)}</title><style>body{font:15px Arial;padding:35px;color:#222}h1{color:#287448}table{width:100%;border-collapse:collapse;margin-top:25px}td,th{border:1px solid #bbb;padding:10px;text-align:left}.right{text-align:right}</style></head><body><h1>Shreenathji Dredging &amp; Tubewell</h1><h2>INVOICE</h2><p><b>Bill No:</b> ${esc(b.bill_number)}<br><b>Date:</b> ${esc(b.bill_date)}<br><b>Customer:</b> ${esc(c?.name||'')}<br><b>Phone:</b> ${esc(c?.phone||'')}<br><b>Address:</b> ${esc(c?.address||'')}</p><table><tr><th>Work</th><th>Details</th><th class="right">Amount</th></tr><tr><td>${esc(b.work_type)}</td><td>${esc(b.details||'')}</td><td class="right">${fmt(b.amount)}</td></tr><tr><td colspan="2">Tax / GST amount</td><td class="right">${fmt(b.tax_amount)}</td></tr><tr><th colspan="2">Total</th><th class="right">${fmt(total)}</th></tr><tr><td colspan="2">Received</td><td class="right">${fmt(paid)}</td></tr><tr><th colspan="2">Balance due</th><th class="right">${fmt(total-paid)}</th></tr></table><p style="margin-top:60px">Authorized Signature: ____________________</p><script>window.print()<\/script></body></html>`);w.document.close()
+}
+restore();
+</script></body></html>
